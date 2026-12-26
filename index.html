@@ -1,0 +1,1285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shop Blueprint — Interactive 3D Model</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #e9eef5;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+    #labels-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 10;
+    }
+    .dim-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      background: rgba(15, 23, 42, 0.86);
+      color: #f8fafc;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.22);
+      letter-spacing: 0.01em;
+      transition: opacity 0.15s ease;
+    }
+    .dim-label.glass-tag {
+      background: rgba(14, 116, 144, 0.9);
+    }
+    .dim-label.shutter-tag {
+      background: rgba(180, 83, 9, 0.92);
+    }
+    .dim-label.door-tag {
+      background: rgba(79, 70, 229, 0.9);
+    }
+    .panel-glass {
+      background: rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    input[type="range"] {
+      accent-color: #2563eb;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+  <div id="labels-layer"></div>
+
+  <!-- Top Left Header & Stats -->
+  <div class="fixed top-3 left-3 z-20 flex flex-col gap-2 max-w-[calc(100vw-88px)] sm:max-w-xs pointer-events-none">
+    <div class="panel-glass pointer-events-auto rounded-2xl shadow-lg border border-slate-200/80 px-3.5 py-2.5">
+      <div class="flex items-center gap-2">
+        <div class="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0">
+          <i data-lucide="box" class="w-4 h-4"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm font-bold text-slate-900 leading-tight truncate">Wedding Card & Print Shop 3D</h1>
+          <p class="text-[11px] text-slate-500 leading-tight">Updated Blueprint (~338 sq.ft)</p>
+        </div>
+      </div>
+      <div class="mt-2 pt-2 border-t border-slate-200/70 grid grid-cols-3 gap-1.5 text-center">
+        <div class="bg-slate-50 rounded-lg py-1 px-1.5">
+          <div class="text-[10px] text-slate-500 font-medium">Front Glass</div>
+          <div class="text-xs font-bold text-cyan-700">131 sq.ft</div>
+        </div>
+        <div class="bg-slate-50 rounded-lg py-1 px-1.5">
+          <div class="text-[10px] text-slate-500 font-medium">Main Shop</div>
+          <div class="text-xs font-bold text-slate-800">170 sq.ft</div>
+        </div>
+        <div class="bg-slate-50 rounded-lg py-1 px-1.5">
+          <div class="text-[10px] text-slate-500 font-medium">Back Store</div>
+          <div class="text-xs font-bold text-indigo-700">37 sq.ft</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Right Control Panel Toggle (Mobile & Desktop) -->
+  <div class="fixed top-3 right-3 z-30 flex flex-col items-end gap-2">
+    <button
+      id="toggle-panel-btn"
+      type="button"
+      class="panel-glass rounded-xl shadow-lg border border-slate-200/80 px-3 py-2 text-xs font-semibold text-slate-800 flex items-center gap-1.5 hover:bg-white transition"
+      aria-label="Toggle controls panel"
+    >
+      <i data-lucide="sliders-horizontal" class="w-4 h-4 text-blue-600"></i>
+      <span id="toggle-panel-text">Controls</span>
+    </button>
+
+    <div
+      id="controls-panel"
+      class="panel-glass rounded-2xl shadow-xl border border-slate-200/80 p-3.5 w-64 sm:w-72 max-h-[calc(100vh-140px)] overflow-y-auto space-y-3.5 transition-all"
+    >
+      <!-- Camera Presets -->
+      <div>
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Camera View</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button type="button" data-cam="iso" class="cam-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-blue-600 text-white shadow-sm transition">Isometric</button>
+          <button type="button" data-cam="top" class="cam-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200 transition">Top Blueprint</button>
+          <button type="button" data-cam="front" class="cam-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200 transition">Front Glass</button>
+          <button type="button" data-cam="inside" class="cam-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200 transition">Inside Shop</button>
+        </div>
+      </div>
+
+      <!-- Shutter Slider -->
+      <div>
+        <div class="flex items-center justify-between mb-1">
+          <label for="shutter-slider" class="text-xs font-semibold text-slate-700">148" Rolling Shutter</label>
+          <span id="shutter-val" class="text-xs font-bold text-amber-700">75% Open</span>
+        </div>
+        <input id="shutter-slider" type="range" min="0" max="100" value="75" class="w-full h-1.5 bg-slate-200 rounded-lg cursor-pointer" />
+      </div>
+
+      <!-- Wall Height Slider -->
+      <div>
+        <div class="flex items-center justify-between mb-1">
+          <label for="height-slider" class="text-xs font-semibold text-slate-700">Ceiling Height</label>
+          <span id="height-val" class="text-xs font-bold text-blue-700">10.0 ft</span>
+        </div>
+        <input id="height-slider" type="range" min="8" max="14" step="0.5" value="10" class="w-full h-1.5 bg-slate-200 rounded-lg cursor-pointer" />
+      </div>
+
+      <!-- Interactive Toggles -->
+      <div class="space-y-2 pt-1 border-t border-slate-200/70">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Options</div>
+
+        <label class="flex items-center justify-between cursor-pointer py-0.5">
+          <span class="text-xs font-medium text-slate-700">Dimension Labels</span>
+          <input id="toggle-labels" type="checkbox" checked class="w-4 h-4 accent-blue-600 rounded cursor-pointer" />
+        </label>
+
+        <label class="flex items-center justify-between cursor-pointer py-0.5">
+          <span class="text-xs font-medium text-slate-700">Open Doors (Front & Back)</span>
+          <input id="toggle-doors" type="checkbox" checked class="w-4 h-4 accent-blue-600 rounded cursor-pointer" />
+        </label>
+
+        <label class="flex items-center justify-between cursor-pointer py-0.5">
+          <span class="text-xs font-medium text-slate-700">Realistic Shop Interior</span>
+          <input id="toggle-furniture" type="checkbox" checked class="w-4 h-4 accent-blue-600 rounded cursor-pointer" />
+        </label>
+
+        <label class="flex items-center justify-between cursor-pointer py-0.5">
+          <span class="text-xs font-medium text-slate-700">Warm Evening Lighting</span>
+          <input id="toggle-evening" type="checkbox" class="w-4 h-4 accent-blue-600 rounded cursor-pointer" />
+        </label>
+
+        <label class="flex items-center justify-between cursor-pointer py-0.5">
+          <span class="text-xs font-medium text-slate-700">Show Translucent Roof</span>
+          <input id="toggle-roof" type="checkbox" class="w-4 h-4 accent-blue-600 rounded cursor-pointer" />
+        </label>
+      </div>
+
+      <button
+        id="reset-cam-btn"
+        type="button"
+        class="w-full py-1.5 px-3 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition flex items-center justify-center gap-1.5"
+      >
+        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+        Reset View
+      </button>
+    </div>
+  </div>
+
+  <!-- Bottom Hint Bar -->
+  <div class="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
+    <div class="panel-glass rounded-full px-3.5 py-1.5 shadow-md border border-slate-200/80 text-[11px] font-medium text-slate-600 whitespace-nowrap">
+      Drag to rotate &bull; Scroll / Pinch to zoom &bull; Right-drag to pan
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      if (window.lucide) {
+        window.lucide.createIcons();
+      }
+
+      // --- Exact Blueprint Geometry (in inches, converted to feet where 1 unit = 1 ft) ---
+      const IN_TO_FT = 1 / 12;
+      const SHUTTER_W = 148;       // inches
+      const HALF_W = SHUTTER_W / 2; // 74 in
+      const FRONT_DEPTH = 128;     // inches (glass sides)
+      const RIGHT_WALL = 182;      // inches (shutter to back-right corner)
+      const PART_W = 111;          // inches (horizontal partition width)
+      const BACK_SLANT = 115;      // inches (diagonal back wall)
+      const LEFT_SLANT = 135;      // inches (angled left wall)
+
+      // Updated blueprint coordinates with 8 feet (96 in) back room right wall:
+      // Shutter line at z = 0; Front glass at z = +128
+      // Main shop depth follows 135 in left angled wall + short straight stub (~148 in total)
+      // Back triangular room right wall = 8 feet = 96 inches
+      const BACK_TRI_DZ = 96; // 8 feet
+      const LEFT_SLANT_DZ = Math.sqrt(LEFT_SLANT * LEFT_SLANT - 37 * 37); // 129.83 in
+      const LEFT_STUB_DZ = 18; // short straight section above shutter
+      const Z_LEFT_BEND = -LEFT_STUB_DZ;
+      const Z_PART = -(LEFT_STUB_DZ + LEFT_SLANT_DZ); // -147.83 in
+      const Z_BACK_R = Z_PART - BACK_TRI_DZ;          // -243.83 in
+
+      // Convert inch (x, z) to Three.js world coordinates (centered around origin)
+      const CENTER_Z_IN = (FRONT_DEPTH + Z_BACK_R) / 2;
+      function pt(xIn, zIn) {
+        return {
+          x: xIn * IN_TO_FT,
+          z: (zIn - CENTER_Z_IN) * IN_TO_FT
+        };
+      }
+
+      // Key corner points in Three.js feet
+      const P = {
+        frontL: pt(-HALF_W, FRONT_DEPTH),
+        frontR: pt(HALF_W, FRONT_DEPTH),
+        shutterL: pt(-HALF_W, 0),
+        shutterR: pt(HALF_W, 0),
+        leftBend: pt(-HALF_W, Z_LEFT_BEND),
+        partL: pt(HALF_W - PART_W, Z_PART), // x = -37 in
+        partR: pt(HALF_W, Z_PART),          // x = +74 in
+        backR: pt(HALF_W, Z_BACK_R)         // x = +74 in, 8 ft behind partition
+      };
+
+      // App State
+      const state = {
+        shutterOpen: 0.75,
+        wallHeightFt: 10.0,
+        doorsOpen: true,
+        showLabels: true,
+        showFurniture: true,
+        eveningMode: false,
+        showRoof: false
+      };
+
+      // --- Three.js Scene Setup ---
+      const container = document.getElementById('canvas-container');
+      const labelsLayer = document.getElementById('labels-layer');
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xdbe4f0);
+      scene.fog = new THREE.Fog(0xdbe4f0, 65, 145);
+
+      const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 200);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      container.appendChild(renderer.domElement);
+
+      // Lighting
+      const hemiLight = new THREE.HemisphereLight(0xffffff, 0xcbd5e1, 0.78);
+      hemiLight.position.set(0, 30, 0);
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight(0xfffbeb, 0.92);
+      sunLight.position.set(-18, 28, 20);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 2048;
+      sunLight.shadow.mapSize.height = 2048;
+      sunLight.shadow.camera.near = 2;
+      sunLight.shadow.camera.far = 75;
+      const d = 22;
+      sunLight.shadow.camera.left = -d;
+      sunLight.shadow.camera.right = d;
+      sunLight.shadow.camera.top = d;
+      sunLight.shadow.camera.bottom = -d;
+      sunLight.shadow.bias = -0.0005;
+      scene.add(sunLight);
+
+      const fillLight = new THREE.DirectionalLight(0xdbeafe, 0.38);
+      fillLight.position.set(16, 12, -14);
+      scene.add(fillLight);
+
+      const interiorLightMain = new THREE.PointLight(0xffedd5, 0.55, 28, 1.4);
+      interiorLightMain.position.set(0.5, 8.8, -3.5);
+      scene.add(interiorLightMain);
+
+      const interiorLightFront = new THREE.PointLight(0xfef3c7, 0.45, 22, 1.4);
+      interiorLightFront.position.set(0, 8.5, 6.5);
+      scene.add(interiorLightFront);
+
+      const interiorLightBack = new THREE.PointLight(0xffedd5, 0.35, 16, 1.5);
+      interiorLightBack.position.set(2.0, 8.2, -13.0);
+      scene.add(interiorLightBack);
+
+      // Ground plane & subtle grid
+      const groundMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.95, metalness: 0.0 });
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), groundMat);
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.y = -0.35;
+      ground.receiveShadow = true;
+      scene.add(ground);
+
+      const gridHelper = new THREE.GridHelper(60, 60, 0xcbd5e1, 0xd8e0ea);
+      gridHelper.position.y = -0.34;
+      scene.add(gridHelper);
+
+      // --- Procedural Textures ---
+      function makeTileTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#ebe3d3';
+        ctx.fillRect(0, 0, 256, 256);
+        // Subtle marble speckles
+        ctx.fillStyle = 'rgba(203, 197, 185, 0.25)';
+        for (let i = 0; i < 60; i++) {
+          ctx.fillRect((i * 47) % 256, (i * 83) % 256, 18, 6);
+        }
+        ctx.strokeStyle = '#c2b8a3';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(0, 0, 256, 256);
+        ctx.beginPath();
+        ctx.moveTo(128, 0); ctx.lineTo(128, 256);
+        ctx.moveTo(0, 128); ctx.lineTo(256, 128);
+        ctx.stroke();
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(0.5, 0.5);
+        return tex;
+      }
+
+      function makeShutterTexture() {
+        const c = document.createElement('canvas');
+        c.width = 128;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+        for (let y = 0; y < 256; y += 16) {
+          const grad = ctx.createLinearGradient(0, y, 0, y + 16);
+          grad.addColorStop(0, '#94a3b8');
+          grad.addColorStop(0.45, '#e2e8f0');
+          grad.addColorStop(0.55, '#cbd5e1');
+          grad.addColorStop(1, '#64748b');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, y, 128, 16);
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(1, 2);
+        return tex;
+      }
+
+      function makeWoodTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#9a6234';
+        ctx.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 90; i++) {
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(115, 66, 28, 0.28)' : 'rgba(195, 138, 86, 0.2)';
+          ctx.fillRect(0, (i * 3) % 256, 256, 2 + (i % 3));
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        return tex;
+      }
+
+      function makePaverTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(0, 0, 256, 256);
+        for (let row = 0; row < 8; row++) {
+          const offset = (row % 2) * 32;
+          for (let col = -1; col < 5; col++) {
+            ctx.fillStyle = (row + col) % 2 === 0 ? '#b8c3cf' : '#c6cfd9';
+            ctx.fillRect(col * 64 + offset + 2, row * 32 + 2, 60, 28);
+          }
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(0.35, 0.35);
+        return tex;
+      }
+
+      const tileTex = makeTileTexture();
+      const shutterTex = makeShutterTexture();
+      const woodTex = makeWoodTexture();
+      const paverTex = makePaverTexture();
+
+      // Shared Materials
+      const matWall = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.72, metalness: 0.04 });
+      const matWallCap = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.6 });
+      const matPlinth = new THREE.MeshStandardMaterial({ map: paverTex, roughness: 0.85, metalness: 0.04 });
+      const matFloor = new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.18, metalness: 0.12 });
+      const matBackFloor = new THREE.MeshStandardMaterial({ color: 0xd6cfc2, roughness: 0.65 });
+      const matGlass = new THREE.MeshPhysicalMaterial({
+        color: 0xbae6fd,
+        transparent: true,
+        opacity: 0.36,
+        roughness: 0.08,
+        metalness: 0.1,
+        side: THREE.DoubleSide
+      });
+      const matFrame = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.75 });
+      const matShutter = new THREE.MeshStandardMaterial({ map: shutterTex, roughness: 0.35, metalness: 0.65 });
+      const matShutterBox = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.4, metalness: 0.6 });
+      const matWoodDoor = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.48, metalness: 0.06 });
+      const matDoorHandle = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.2, metalness: 0.9 });
+      const matRoof = new THREE.MeshPhysicalMaterial({
+        color: 0xf8fafc,
+        transparent: true,
+        opacity: 0.32,
+        roughness: 0.4,
+        side: THREE.DoubleSide
+      });
+
+      // Dynamic Model Root Group
+      const shopGroup = new THREE.Group();
+      scene.add(shopGroup);
+
+      // References for live animation
+      let shutterCurtainMesh = null;
+      let frontDoorPivot = null;
+      let backDoorPivot = null;
+      let roofMesh = null;
+      let furnitureGroup = null;
+
+      // Helper: Extruded Floor Polygon
+      function createPolygonSlab(points, thickness, yPos, material) {
+        const shape = new THREE.Shape();
+        points.forEach((p, idx) => {
+          // Shape uses (x, y) -> rotated -90 deg around X maps shape.y to -world.z
+          if (idx === 0) shape.moveTo(p.x, -p.z);
+          else shape.lineTo(p.x, -p.z);
+        });
+        shape.closePath();
+        const geom = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });
+        const mesh = new THREE.Mesh(geom, material);
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.y = yPos;
+        mesh.receiveShadow = true;
+        mesh.castShadow = true;
+        return mesh;
+      }
+
+      // Helper: Solid Wall Segment between 2 points
+      function addWallSegment(parent, a, b, height, thickness, material, yBase = 0) {
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const len = Math.hypot(dx, dz);
+        if (len < 0.01) return null;
+        const geom = new THREE.BoxGeometry(len, height, thickness);
+        const mesh = new THREE.Mesh(geom, material);
+        mesh.position.set((a.x + b.x) / 2, yBase + height / 2, (a.z + b.z) / 2);
+        mesh.rotation.y = -Math.atan2(dz, dx);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        parent.add(mesh);
+        if (yBase === 0) {
+          const cap = new THREE.Mesh(new THREE.BoxGeometry(len + 0.04, 0.12, thickness + 0.04), matWallCap);
+          cap.position.set((a.x + b.x) / 2, yBase + height + 0.06, (a.z + b.z) / 2);
+          cap.rotation.y = -Math.atan2(dz, dx);
+          parent.add(cap);
+        }
+        return mesh;
+      }
+
+      // Helper: Framed Glass Wall Panel
+      function addGlassPanel(parent, a, b, height, mullionCount = 2) {
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const len = Math.hypot(dx, dz);
+        const angle = -Math.atan2(dz, dx);
+        const group = new THREE.Group();
+        group.position.set((a.x + b.x) / 2, 0, (a.z + b.z) / 2);
+        group.rotation.y = angle;
+
+        // Glass pane
+        const glass = new THREE.Mesh(new THREE.BoxGeometry(len - 0.12, height - 0.25, 0.08), matGlass);
+        glass.position.y = height / 2;
+        group.add(glass);
+
+        // Top & bottom aluminum rails
+        const railGeo = new THREE.BoxGeometry(len + 0.08, 0.2, 0.22);
+        const bottomRail = new THREE.Mesh(railGeo, matFrame);
+        bottomRail.position.y = 0.1;
+        bottomRail.castShadow = true;
+        group.add(bottomRail);
+
+        const topRail = new THREE.Mesh(railGeo, matFrame);
+        topRail.position.y = height - 0.1;
+        topRail.castShadow = true;
+        group.add(topRail);
+
+        // Vertical posts / mullions
+        for (let i = 0; i <= mullionCount; i++) {
+          const t = -len / 2 + (len * i) / mullionCount;
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, height, 0.22), matFrame);
+          post.position.set(t, height / 2, 0);
+          post.castShadow = true;
+          group.add(post);
+        }
+
+        parent.add(group);
+      }
+
+      // Build complete 3D shop geometry (rebuilt when wall height changes)
+      function buildShop() {
+        while (shopGroup.children.length > 0) {
+          shopGroup.remove(shopGroup.children[0]);
+        }
+
+        const H = state.wallHeightFt;
+        const WALL_T = 0.55; // ~6.6 inch masonry wall thickness
+        const PART_T = 0.4;  // ~4.8 inch interior partition thickness
+
+        // 1. Concrete Foundation Plinth (slightly expanded footprint)
+        const plinthPts = [
+          { x: P.frontL.x - 0.6, z: P.frontL.z + 0.6 },
+          { x: P.frontR.x + 0.6, z: P.frontR.z + 0.6 },
+          { x: P.backR.x + 0.6, z: P.backR.z - 0.6 },
+          { x: P.partL.x - 0.6, z: P.partL.z - 0.4 },
+          { x: P.leftBend.x - 0.6, z: P.leftBend.z }
+        ];
+        shopGroup.add(createPolygonSlab(plinthPts, 0.35, -0.35, matPlinth));
+
+        // 2. Interior Tiled Floor (Front Glass + Main Shop)
+        const mainFloorPts = [P.frontL, P.frontR, P.partR, P.partL, P.leftBend, P.shutterL];
+        shopGroup.add(createPolygonSlab(mainFloorPts, 0.08, 0.0, matFloor));
+
+        // Back Triangular Storage Floor
+        const backFloorPts = [P.partL, P.partR, P.backR];
+        shopGroup.add(createPolygonSlab(backFloorPts, 0.08, 0.0, matBackFloor));
+
+        // 3. Masonry Exterior Walls (Main Shop + Back Room)
+        // Right Wall: 182 inch (shutterR -> backR)
+        addWallSegment(shopGroup, P.shutterR, P.backR, H, WALL_T, matWall);
+        // Back Slanted Wall: 115 inch (partL -> backR)
+        addWallSegment(shopGroup, P.partL, P.backR, H, WALL_T, matWall);
+        // Left Slanted Wall: 135 inch (leftBend -> partL)
+        addWallSegment(shopGroup, P.leftBend, P.partL, H, WALL_T, matWall);
+        // Short Left Straight Wall (shutterL -> leftBend)
+        addWallSegment(shopGroup, P.shutterL, P.leftBend, H, WALL_T, matWall);
+
+        // Corner vertical cap posts to seal angled wall junctions cleanly
+        [P.shutterL, P.leftBend, P.partL, P.backR, P.shutterR, P.partR].forEach(c => {
+          const cap = new THREE.Mesh(new THREE.CylinderGeometry(WALL_T * 0.52, WALL_T * 0.52, H, 12), matWall);
+          cap.position.set(c.x, H / 2, c.z);
+          cap.castShadow = true;
+          cap.receiveShadow = true;
+          shopGroup.add(cap);
+        });
+
+        // 4. Interior 111" Partition Wall with Doorway
+        const doorH = Math.min(7.0, H - 0.8);
+        const backDoorW = 2.4; // ~29 inches wide
+        // Place doorway on the right-center side of the 111" partition (matches blueprint)
+        const partDoorLeftX = P.partL.x + (P.partR.x - P.partL.x) * 0.48;
+        const partDoorRightX = partDoorLeftX + backDoorW;
+
+        addWallSegment(shopGroup, P.partL, { x: partDoorLeftX, z: P.partL.z }, H, PART_T, matWall);
+        addWallSegment(shopGroup, { x: partDoorRightX, z: P.partL.z }, P.partR, H, PART_T, matWall);
+        // Lintel above back door
+        addWallSegment(
+          shopGroup,
+          { x: partDoorLeftX, z: P.partL.z },
+          { x: partDoorRightX, z: P.partL.z },
+          H - doorH,
+          PART_T,
+          matWall,
+          doorH
+        );
+
+        // Back Door Frame & Pivoting Door (hinged on right, swinging inward into triangle)
+        const backDoorFrameTop = new THREE.Mesh(new THREE.BoxGeometry(backDoorW + 0.2, 0.15, PART_T + 0.1), matFrame);
+        backDoorFrameTop.position.set((partDoorLeftX + partDoorRightX) / 2, doorH, P.partL.z);
+        shopGroup.add(backDoorFrameTop);
+
+        backDoorPivot = new THREE.Group();
+        backDoorPivot.position.set(partDoorRightX, 0.08, P.partL.z);
+        const backDoorLeaf = new THREE.Mesh(new THREE.BoxGeometry(backDoorW - 0.1, doorH - 0.1, 0.14), matWoodDoor);
+        backDoorLeaf.position.set(-(backDoorW - 0.1) / 2, (doorH - 0.1) / 2, 0);
+        backDoorLeaf.castShadow = true;
+        backDoorPivot.add(backDoorLeaf);
+
+        const backHandle = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.55, 0.26), matDoorHandle);
+        backHandle.position.set(-backDoorW + 0.35, 3.2, 0);
+        backDoorPivot.add(backHandle);
+        shopGroup.add(backDoorPivot);
+
+        // 5. 148-inch Metallic Rolling Shutter (between front glass and main shop)
+        const shutterWidthFt = P.shutterR.x - P.shutterL.x - WALL_T;
+        const shutterClearH = H - 1.1;
+
+        // Top rolling shutter hood/box
+        const hood = new THREE.Mesh(new THREE.BoxGeometry(shutterWidthFt + 0.2, 1.1, 1.05), matShutterBox);
+        hood.position.set(0, H - 0.55, P.shutterL.z);
+        hood.castShadow = true;
+        shopGroup.add(hood);
+
+        // Left & Right shutter guide rails
+        [-shutterWidthFt / 2, shutterWidthFt / 2].forEach(rx => {
+          const guide = new THREE.Mesh(new THREE.BoxGeometry(0.24, shutterClearH, 0.36), matFrame);
+          guide.position.set(rx, shutterClearH / 2, P.shutterL.z);
+          guide.castShadow = true;
+          shopGroup.add(guide);
+        });
+
+        // Dynamic Shutter Curtain (scales vertically from the hood downward)
+        const curtainGeo = new THREE.BoxGeometry(shutterWidthFt - 0.15, shutterClearH, 0.12);
+        shutterCurtainMesh = new THREE.Mesh(curtainGeo, matShutter);
+        shutterCurtainMesh.userData = { maxH: shutterClearH, topY: H - 1.05 };
+        shutterCurtainMesh.position.set(0, H - 1.05, P.shutterL.z);
+        shutterCurtainMesh.castShadow = true;
+        shopGroup.add(shutterCurtainMesh);
+
+        // 6. Front Glass Enclosure (128" glass sides + 4.5 ft glass | 4.5 ft door | 4.5 ft glass)
+        addGlassPanel(shopGroup, P.frontL, P.shutterL, H, 3);
+        addGlassPanel(shopGroup, P.frontR, P.shutterR, H, 3);
+
+        // Front wall divided into 3 equal bays (matching 4.5 ft glass - 4.5 ft door - 4.5 ft glass)
+        const frontW = P.frontR.x - P.frontL.x;
+        const bayW = frontW / 3;
+        const fDoorL = P.frontL.x + bayW;
+        const fDoorR = P.frontL.x + bayW * 2;
+        const frontDoorH = Math.min(7.5, H - 0.5);
+
+        addGlassPanel(shopGroup, P.frontL, { x: fDoorL, z: P.frontL.z }, H, 1);
+        addGlassPanel(shopGroup, { x: fDoorR, z: P.frontL.z }, P.frontR, H, 1);
+
+        // Transom glass above front entrance door
+        if (H - frontDoorH > 0.3) {
+          const transGroup = new THREE.Group();
+          transGroup.position.set((fDoorL + fDoorR) / 2, frontDoorH, P.frontL.z);
+          const transH = H - frontDoorH;
+          const transGlass = new THREE.Mesh(new THREE.BoxGeometry(bayW - 0.1, transH - 0.18, 0.08), matGlass);
+          transGlass.position.y = transH / 2;
+          transGroup.add(transGlass);
+          const transBar = new THREE.Mesh(new THREE.BoxGeometry(bayW + 0.08, 0.18, 0.22), matFrame);
+          transBar.position.y = 0.05;
+          transGroup.add(transBar);
+          const transTop = new THREE.Mesh(new THREE.BoxGeometry(bayW + 0.08, 0.18, 0.22), matFrame);
+          transTop.position.y = transH - 0.09;
+          transGroup.add(transTop);
+          shopGroup.add(transGroup);
+        }
+
+        // Front Pivoting Glass Door (hinged on right, swinging inward to the left like blueprint)
+        frontDoorPivot = new THREE.Group();
+        frontDoorPivot.position.set(fDoorR - 0.08, 0.08, P.frontL.z);
+        const fDoorW = bayW - 0.18;
+        const fDoorGlass = new THREE.Mesh(new THREE.BoxGeometry(fDoorW - 0.2, frontDoorH - 0.3, 0.08), matGlass);
+        fDoorGlass.position.set(-fDoorW / 2, frontDoorH / 2, 0);
+        frontDoorPivot.add(fDoorGlass);
+
+        // Aluminum perimeter frame on glass door
+        const fTop = new THREE.Mesh(new THREE.BoxGeometry(fDoorW, 0.16, 0.16), matFrame);
+        fTop.position.set(-fDoorW / 2, frontDoorH - 0.08, 0);
+        frontDoorPivot.add(fTop);
+        const fBot = new THREE.Mesh(new THREE.BoxGeometry(fDoorW, 0.22, 0.16), matFrame);
+        fBot.position.set(-fDoorW / 2, 0.11, 0);
+        frontDoorPivot.add(fBot);
+        const fStileL = new THREE.Mesh(new THREE.BoxGeometry(0.15, frontDoorH, 0.16), matFrame);
+        fStileL.position.set(-fDoorW + 0.075, frontDoorH / 2, 0);
+        frontDoorPivot.add(fStileL);
+        const fStileR = new THREE.Mesh(new THREE.BoxGeometry(0.15, frontDoorH, 0.16), matFrame);
+        fStileR.position.set(-0.075, frontDoorH / 2, 0);
+        frontDoorPivot.add(fStileR);
+
+        // Stainless steel pull handle
+        const pullHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.8, 12), matDoorHandle);
+        pullHandle.position.set(-fDoorW + 0.42, 3.4, 0.18);
+        frontDoorPivot.add(pullHandle);
+        const pullHandleIn = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.8, 12), matDoorHandle);
+        pullHandleIn.position.set(-fDoorW + 0.42, 3.4, -0.18);
+        frontDoorPivot.add(pullHandleIn);
+
+        shopGroup.add(frontDoorPivot);
+
+        // 7. Optional Translucent Roof Slab
+        const roofPts = [P.frontL, P.frontR, P.backR, P.partL, P.leftBend, P.shutterL];
+        roofMesh = createPolygonSlab(roofPts, 0.22, H, matRoof);
+        roofMesh.visible = state.showRoof;
+        shopGroup.add(roofMesh);
+
+        // 8. Optional Sample Interior Furniture (Shelves, Counter, Display)
+        furnitureGroup = buildSampleInterior();
+        furnitureGroup.visible = state.showFurniture;
+        shopGroup.add(furnitureGroup);
+
+        // Apply current dynamic states
+        updateShutter();
+        updateDoors(true);
+      }
+
+      function buildSampleInterior() {
+        const g = new THREE.Group();
+        const matOak = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.44, metalness: 0.05 });
+        const matDarkMetal = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.45 });
+        const matDeskTop = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.22, metalness: 0.08 });
+        const matPrinterBody = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.3, metalness: 0.25 });
+        const matPrinterAccent = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.3 });
+        const matScreenGlow = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+        const matLedGlow = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+        const matPot = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });
+        const matLeaf = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.65 });
+
+        // Wedding card palette (crimson, gold, royal blue, ivory, maroon)
+        const cardMats = [
+          new THREE.MeshStandardMaterial({ color: 0xbe123c, roughness: 0.4 }),
+          new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.35, metalness: 0.3 }),
+          new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.4 }),
+          new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.45 }),
+          new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.4 })
+        ];
+
+        // Helper: Wall Shelf for Wedding Cards (backlit tiered display)
+        function createWeddingCardShelf(w, h, d) {
+          const sg = new THREE.Group();
+          const backPanel = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.1), matOak);
+          backPanel.position.set(0, h / 2, -d / 2 + 0.05);
+          backPanel.castShadow = true;
+          sg.add(backPanel);
+
+          // Top LED valance
+          const topLed = new THREE.Mesh(new THREE.BoxGeometry(w - 0.1, 0.08, 0.08), matLedGlow);
+          topLed.position.set(0, h - 0.12, d / 2 - 0.1);
+          sg.add(topLed);
+
+          // Base cabinet
+          const baseCab = new THREE.Mesh(new THREE.BoxGeometry(w, 1.5, d + 0.25), matOak);
+          baseCab.position.set(0, 0.75, 0.12);
+          baseCab.castShadow = true;
+          baseCab.receiveShadow = true;
+          sg.add(baseCab);
+
+          // 4 angled display tiers filled with wedding cards
+          const rows = 4;
+          for (let r = 0; r < rows; r++) {
+            const y = 2.0 + r * ((h - 2.4) / rows);
+            const ledge = new THREE.Mesh(new THREE.BoxGeometry(w - 0.1, 0.08, d), matOak);
+            ledge.position.set(0, y, 0);
+            sg.add(ledge);
+
+            const led = new THREE.Mesh(new THREE.BoxGeometry(w - 0.2, 0.04, 0.04), matLedGlow);
+            led.position.set(0, y - 0.06, d / 2 - 0.08);
+            sg.add(led);
+
+            const count = Math.max(3, Math.floor(w / 0.58));
+            for (let c = 0; c < count; c++) {
+              const cx = -w / 2 + 0.35 + (c * (w - 0.7)) / Math.max(1, count - 1);
+              const card = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.52, 0.04), cardMats[(r * 3 + c) % cardMats.length]);
+              card.position.set(cx, y + 0.3, 0.02);
+              card.rotation.x = -0.18; // tilted slightly back like a real card display
+              card.castShadow = true;
+              sg.add(card);
+            }
+          }
+          return sg;
+        }
+
+        // 1. FRONT GLASS AREA: Left "shelf" along 128" left glass wall
+        const frontShelf = createWeddingCardShelf(6.2, 6.2, 0.95);
+        frontShelf.position.set(P.frontL.x + 0.75, 0.08, (P.frontL.z + P.shutterL.z) / 2 + 0.6);
+        frontShelf.rotation.y = Math.PI / 2;
+        g.add(frontShelf);
+
+        // 2. MAIN SHOP LEFT WALL (135" angled wall): Two "wall shelf for wedding cards"
+        const dx = P.partL.x - P.leftBend.x;
+        const dz = P.partL.z - P.leftBend.z;
+        const leftAngle = -Math.atan2(dz, dx);
+        for (let t of [0.27, 0.72]) {
+          const sx = P.leftBend.x + dx * t + 0.65;
+          const sz = P.leftBend.z + dz * t + 0.15;
+          const shelf = createWeddingCardShelf(4.1, 6.6, 0.85);
+          shelf.position.set(sx, 0.08, sz);
+          shelf.rotation.y = leftAngle;
+          g.add(shelf);
+        }
+
+        // 3. MAIN SHOP RIGHT WALL (near shutter): "wall shelf for wedding cards"
+        const rightCardShelf = createWeddingCardShelf(4.4, 6.6, 0.85);
+        rightCardShelf.position.set(P.shutterR.x - 0.72, 0.08, P.shutterR.z - 3.3);
+        rightCardShelf.rotation.y = -Math.PI / 2;
+        g.add(rightCardShelf);
+
+        // 4. MAIN SHOP RIGHT SIDE: 4-feet "Computer Table" positioned 5 feet in front of 111" partition + "chair" behind it
+        const tableW = 4.0;  // 4 feet wide
+        const tableD = 2.0;  // 2 feet deep
+        const tableH = 2.55; // ~30.5 in desk height
+        const tableZ = P.partR.z + 5.0 + tableD / 2; // 5 feet clear space between partition and table
+        const tableX = P.partR.x - tableW / 2 - 0.45;
+
+        const deskGroup = new THREE.Group();
+        deskGroup.position.set(tableX, 0.08, tableZ);
+
+        // Desk top
+        const deskTop = new THREE.Mesh(new THREE.BoxGeometry(tableW, 0.14, tableD), matOak);
+        deskTop.position.set(0, tableH, 0);
+        deskTop.castShadow = true;
+        deskTop.receiveShadow = true;
+        deskGroup.add(deskTop);
+
+        // Desk legs & modesty panel
+        [-tableW / 2 + 0.12, tableW / 2 - 0.12].forEach(lx => {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, tableH, tableD - 0.15), matDarkMetal);
+          leg.position.set(lx, tableH / 2, 0);
+          leg.castShadow = true;
+          deskGroup.add(leg);
+        });
+        const modesty = new THREE.Mesh(new THREE.BoxGeometry(tableW - 0.25, 1.5, 0.08), matDarkMetal);
+        modesty.position.set(0, tableH - 0.85, tableD / 2 - 0.12);
+        deskGroup.add(modesty);
+
+        // Desktop Computer Monitor, Keyboard & CPU on the 4 ft Computer Table
+        const monStand = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.42, 0.22), matDarkMetal);
+        monStand.position.set(-0.2, tableH + 0.28, 0.25);
+        deskGroup.add(monStand);
+        const monBody = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.02, 0.1), matDarkMetal);
+        monBody.position.set(-0.2, tableH + 0.85, 0.25);
+        monBody.castShadow = true;
+        deskGroup.add(monBody);
+        const monDisplay = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.9, 0.02), matScreenGlow);
+        monDisplay.position.set(-0.2, tableH + 0.85, 0.19);
+        deskGroup.add(monDisplay);
+
+        const kb = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.05, 0.38), matDarkMetal);
+        kb.position.set(-0.2, tableH + 0.1, -0.35);
+        deskGroup.add(kb);
+
+        const cpu = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.45, 1.3), matDarkMetal);
+        cpu.position.set(tableW / 2 - 0.55, 0.73, 0);
+        cpu.castShadow = true;
+        deskGroup.add(cpu);
+
+        g.add(deskGroup);
+
+        // Ergonomic Office Chair behind the Computer Table (in the 5 ft space toward the partition)
+        const chairGroup = new THREE.Group();
+        chairGroup.position.set(tableX - 0.1, 0.08, tableZ - 2.3);
+        const chairBase = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.14, 5), matDarkMetal);
+        chairBase.position.y = 0.15;
+        chairGroup.add(chairBase);
+        const chairStem = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.35, 10), matDarkMetal);
+        chairStem.position.y = 0.85;
+        chairGroup.add(chairStem);
+        const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.2, 1.45), matDarkMetal);
+        chairSeat.position.y = 1.55;
+        chairSeat.castShadow = true;
+        chairGroup.add(chairSeat);
+        const chairBack = new THREE.Mesh(new THREE.BoxGeometry(1.45, 1.85, 0.18), matDarkMetal);
+        chairBack.position.set(0, 2.5, -0.68);
+        chairBack.castShadow = true;
+        chairGroup.add(chairBack);
+        g.add(chairGroup);
+
+        // 5. BACK TRIANGULAR ROOM (8 ft right wall): "latest laser printing machine"
+        const printerGroup = new THREE.Group();
+        // Aligned lengthwise along the 8-foot right wall inside the back room
+        printerGroup.position.set(P.partR.x - 1.55, 0.08, P.partR.z - 4.1);
+
+        // Main commercial laser press body
+        const pressMain = new THREE.Mesh(new THREE.BoxGeometry(2.1, 3.6, 4.6), matPrinterBody);
+        pressMain.position.set(0, 1.8, 0);
+        pressMain.castShadow = true;
+        pressMain.receiveShadow = true;
+        printerGroup.add(pressMain);
+
+        // Dark top deck & control accents
+        const pressTop = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.25, 4.64), matPrinterAccent);
+        pressTop.position.set(0, 3.65, 0);
+        printerGroup.add(pressTop);
+
+        // Paper drawer front seams
+        for (let dr = 0; dr < 3; dr++) {
+          const drawer = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.65, 1.8), matDeskTop);
+          drawer.position.set(-1.06, 0.65 + dr * 0.78, 0.9);
+          printerGroup.add(drawer);
+        }
+
+        // High-capacity side paper feeder & output finisher module
+        const feeder = new THREE.Mesh(new THREE.BoxGeometry(1.85, 2.8, 1.5), matPrinterBody);
+        feeder.position.set(0, 1.4, -3.0);
+        feeder.castShadow = true;
+        printerGroup.add(feeder);
+
+        // Tilted touchscreen operator console
+        const ctrlArm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.9, 0.12), matDarkMetal);
+        ctrlArm.position.set(-0.85, 4.1, -0.4);
+        printerGroup.add(ctrlArm);
+        const ctrlScreen = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.65, 0.95), matDarkMetal);
+        ctrlScreen.position.set(-0.92, 4.5, -0.4);
+        ctrlScreen.rotation.z = 0.25;
+        printerGroup.add(ctrlScreen);
+        const ctrlGlow = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.52, 0.82), matScreenGlow);
+        ctrlGlow.position.set(-0.98, 4.5, -0.4);
+        ctrlGlow.rotation.z = 0.25;
+        printerGroup.add(ctrlGlow);
+
+        g.add(printerGroup);
+
+        // Two Potted Ornamental Plants outside the front glass entrance
+        function createPlant(px, pz) {
+          const pg = new THREE.Group();
+          pg.position.set(px, 0.0, pz);
+          const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.38, 1.1, 14), matPot);
+          pot.position.y = 0.55;
+          pot.castShadow = true;
+          pg.add(pot);
+          const foliage1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75, 1), matLeaf);
+          foliage1.position.y = 1.65;
+          foliage1.castShadow = true;
+          pg.add(foliage1);
+          const foliage2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55, 1), matLeaf);
+          foliage2.position.set(0.25, 2.15, -0.1);
+          foliage2.castShadow = true;
+          pg.add(foliage2);
+          return pg;
+        }
+        g.add(createPlant(P.frontL.x + 1.1, P.frontL.z + 1.1));
+        g.add(createPlant(P.frontR.x - 1.1, P.frontR.z + 1.1));
+
+        // Warm LED Cove Strip along upper right wall inside main shop
+        const coveLen = Math.hypot(P.partR.x - P.shutterR.x, P.partR.z - P.shutterR.z) - 1.0;
+        const coveStrip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, coveLen), matLedGlow);
+        coveStrip.position.set(P.shutterR.x - 0.36, state.wallHeightFt - 0.45, (P.shutterR.z + P.partR.z) / 2);
+        g.add(coveStrip);
+
+        return g;
+      }
+
+      function updateShutter() {
+        if (!shutterCurtainMesh) return;
+        const closedRatio = 1 - state.shutterOpen;
+        const minVis = 0.04;
+        const effRatio = Math.max(minVis, closedRatio);
+        const maxH = shutterCurtainMesh.userData.maxH;
+        const topY = shutterCurtainMesh.userData.topY;
+        shutterCurtainMesh.scale.y = effRatio;
+        shutterCurtainMesh.position.y = topY - (maxH * effRatio) / 2;
+      }
+
+      // Smooth door animation targets
+      let currentFrontDoorAngle = 0;
+      let currentBackDoorAngle = 0;
+      let targetFrontDoorAngle = 0;
+      let targetBackDoorAngle = 0;
+
+      function updateDoors(immediate = false) {
+        // Negative Y rotation swings right-hinged door inward (-Z)
+        targetFrontDoorAngle = state.doorsOpen ? -Math.PI * 0.28 : 0;
+        targetBackDoorAngle = state.doorsOpen ? -Math.PI * 0.36 : 0;
+        if (immediate) {
+          currentFrontDoorAngle = targetFrontDoorAngle;
+          currentBackDoorAngle = targetBackDoorAngle;
+          if (frontDoorPivot) frontDoorPivot.rotation.y = currentFrontDoorAngle;
+          if (backDoorPivot) backDoorPivot.rotation.y = currentBackDoorAngle;
+        }
+      }
+
+      // --- 3D Projected Dimension Labels ---
+      const labelDefs = [
+        { text: '128" Glass', cls: 'glass-tag', getPos: () => new THREE.Vector3(P.frontL.x - 0.5, state.wallHeightFt * 0.52, (P.frontL.z + P.shutterL.z) / 2) },
+        { text: '128" Glass', cls: 'glass-tag', getPos: () => new THREE.Vector3(P.frontR.x + 0.5, state.wallHeightFt * 0.52, (P.frontR.z + P.shutterR.z) / 2) },
+        { text: '4.5 ft Glass', cls: 'glass-tag', getPos: () => new THREE.Vector3(P.frontL.x + (P.frontR.x - P.frontL.x) / 6, 1.4, P.frontL.z + 0.5) },
+        { text: '4.5 ft Door', cls: 'door-tag', getPos: () => new THREE.Vector3(0, 4.2, P.frontL.z + 0.6) },
+        { text: '4.5 ft Glass', cls: 'glass-tag', getPos: () => new THREE.Vector3(P.frontR.x - (P.frontR.x - P.frontL.x) / 6, 1.4, P.frontL.z + 0.5) },
+        { text: '148" Shutter', cls: 'shutter-tag', getPos: () => new THREE.Vector3(0, state.wallHeightFt + 0.7, P.shutterL.z) },
+        { text: '135" Wall', cls: '', getPos: () => new THREE.Vector3((P.leftBend.x + P.partL.x) / 2 - 0.7, state.wallHeightFt + 0.5, (P.leftBend.z + P.partL.z) / 2) },
+        { text: '182" Wall', cls: '', getPos: () => new THREE.Vector3(P.shutterR.x + 0.7, state.wallHeightFt + 0.5, (P.shutterR.z + P.backR.z) / 2) },
+        { text: '111" Partition', cls: '', getPos: () => new THREE.Vector3((P.partL.x + P.partR.x) / 2 - 1.2, state.wallHeightFt + 0.5, P.partL.z) },
+        { text: 'Back Door', cls: 'door-tag', getPos: () => new THREE.Vector3(P.partL.x + (P.partR.x - P.partL.x) * 0.62, 4.4, P.partL.z - 0.5) },
+        { text: '8 ft (96")', cls: 'door-tag', getPos: () => new THREE.Vector3(P.partR.x + 0.7, state.wallHeightFt + 0.5, (P.partR.z + P.backR.z) / 2) },
+        { text: '115" Back Wall', cls: '', getPos: () => new THREE.Vector3((P.partL.x + P.backR.x) / 2, state.wallHeightFt + 0.7, (P.partL.z + P.backR.z) / 2 - 0.5) },
+        { text: 'Laser Printer', cls: 'shutter-tag', getPos: () => new THREE.Vector3(P.partR.x - 1.55, 5.2, P.partR.z - 4.1) },
+        { text: 'Computer Table (4 ft)', cls: 'door-tag', getPos: () => new THREE.Vector3(P.partR.x - 2.45, 4.4, P.partR.z + 6.0) }
+      ];
+
+      const labelEls = labelDefs.map(def => {
+        const el = document.createElement('div');
+        el.className = 'dim-label ' + def.cls;
+        el.textContent = def.text;
+        labelsLayer.appendChild(el);
+        return { def, el };
+      });
+
+      function updateLabels() {
+        labelsLayer.style.display = state.showLabels ? 'block' : 'none';
+        if (!state.showLabels) return;
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        for (const item of labelEls) {
+          const v = item.def.getPos().project(camera);
+          if (v.z > 1) {
+            item.el.style.opacity = '0';
+            continue;
+          }
+          const x = (v.x * 0.5 + 0.5) * w;
+          const y = (-v.y * 0.5 + 0.5) * h;
+          item.el.style.left = x + 'px';
+          item.el.style.top = y + 'px';
+          item.el.style.opacity = '1';
+        }
+      }
+
+      // --- Custom Smooth Orbit / Pan / Zoom Controller ---
+      const orbit = {
+        target: new THREE.Vector3(2.5, 2.5, 0),
+        targetGoal: new THREE.Vector3(2.5, 2.5, 0),
+        theta: -0.62,
+        thetaGoal: -0.62,
+        phi: 0.86,
+        phiGoal: 0.86,
+        radius: 48,
+        radiusGoal: 48,
+        isDragging: false,
+        dragMode: 'orbit',
+        lastX: 0,
+        lastY: 0,
+        pinchDist: 0
+      };
+
+      function applyCameraPreset(name) {
+        if (name === 'iso') {
+          orbit.targetGoal.set(2.5, 2.5, 0);
+          orbit.thetaGoal = -0.62;
+          orbit.phiGoal = 0.86;
+          orbit.radiusGoal = 48;
+        } else if (name === 'top') {
+          orbit.targetGoal.set(0, 0, -0.5);
+          orbit.thetaGoal = 0;
+          orbit.phiGoal = 0.04;
+          orbit.radiusGoal = 42;
+        } else if (name === 'front') {
+          orbit.targetGoal.set(0, 4.2, 6);
+          orbit.thetaGoal = 0.0;
+          orbit.phiGoal = 1.38;
+          orbit.radiusGoal = 21;
+        } else if (name === 'inside') {
+          orbit.targetGoal.set(0.3, 4.5, -5.5);
+          orbit.thetaGoal = 0.14;
+          orbit.phiGoal = 1.46;
+          orbit.radiusGoal = 10.5;
+        }
+        document.querySelectorAll('.cam-btn').forEach(btn => {
+          const active = btn.dataset.cam === name;
+          btn.className = active
+            ? 'cam-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-blue-600 text-white shadow-sm transition'
+            : 'cam-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200 transition';
+        });
+      }
+
+      // Mouse Events
+      container.addEventListener('contextmenu', e => e.preventDefault());
+      container.addEventListener('mousedown', e => {
+        orbit.isDragging = true;
+        orbit.dragMode = (e.button === 2 || e.shiftKey) ? 'pan' : 'orbit';
+        orbit.lastX = e.clientX;
+        orbit.lastY = e.clientY;
+      });
+      window.addEventListener('mousemove', e => {
+        if (!orbit.isDragging) return;
+        const dx = e.clientX - orbit.lastX;
+        const dy = e.clientY - orbit.lastY;
+        orbit.lastX = e.clientX;
+        orbit.lastY = e.clientY;
+        if (orbit.dragMode === 'orbit') {
+          orbit.thetaGoal -= dx * 0.0075;
+          orbit.phiGoal = Math.max(0.04, Math.min(Math.PI / 2 - 0.04, orbit.phiGoal - dy * 0.0065));
+        } else {
+          const panSpeed = orbit.radius * 0.0016;
+          const right = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0);
+          const up = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 1);
+          orbit.targetGoal.addScaledVector(right, -dx * panSpeed);
+          orbit.targetGoal.addScaledVector(up, dy * panSpeed);
+        }
+      });
+      window.addEventListener('mouseup', () => { orbit.isDragging = false; });
+      container.addEventListener('wheel', e => {
+        e.preventDefault();
+        orbit.radiusGoal = Math.max(8, Math.min(68, orbit.radiusGoal * (1 + e.deltaY * 0.001)));
+      }, { passive: false });
+
+      // Touch Events
+      container.addEventListener('touchstart', e => {
+        if (e.touches.length === 1) {
+          orbit.isDragging = true;
+          orbit.dragMode = 'orbit';
+          orbit.lastX = e.touches[0].clientX;
+          orbit.lastY = e.touches[0].clientY;
+        } else if (e.touches.length === 2) {
+          orbit.isDragging = false;
+          orbit.pinchDist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+        }
+      }, { passive: true });
+
+      container.addEventListener('touchmove', e => {
+        if (e.touches.length === 1 && orbit.isDragging) {
+          const dx = e.touches[0].clientX - orbit.lastX;
+          const dy = e.touches[0].clientY - orbit.lastY;
+          orbit.lastX = e.touches[0].clientX;
+          orbit.lastY = e.touches[0].clientY;
+          orbit.thetaGoal -= dx * 0.008;
+          orbit.phiGoal = Math.max(0.04, Math.min(Math.PI / 2 - 0.04, orbit.phiGoal - dy * 0.007));
+        } else if (e.touches.length === 2) {
+          const dist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          if (orbit.pinchDist > 0) {
+            const scale = orbit.pinchDist / dist;
+            orbit.radiusGoal = Math.max(8, Math.min(68, orbit.radiusGoal * scale));
+          }
+          orbit.pinchDist = dist;
+        }
+      }, { passive: true });
+
+      container.addEventListener('touchend', () => {
+        orbit.isDragging = false;
+        orbit.pinchDist = 0;
+      });
+
+      // --- UI Control Listeners ---
+      const controlsPanel = document.getElementById('controls-panel');
+      const togglePanelBtn = document.getElementById('toggle-panel-btn');
+      const togglePanelText = document.getElementById('toggle-panel-text');
+      let panelOpen = window.innerWidth >= 640;
+      function syncPanelVisibility() {
+        controlsPanel.style.display = panelOpen ? 'block' : 'none';
+        togglePanelText.textContent = panelOpen ? 'Hide' : 'Controls';
+      }
+      syncPanelVisibility();
+
+      togglePanelBtn.addEventListener('click', () => {
+        panelOpen = !panelOpen;
+        syncPanelVisibility();
+      });
+
+      document.querySelectorAll('.cam-btn').forEach(btn => {
+        btn.addEventListener('click', () => applyCameraPreset(btn.dataset.cam));
+      });
+
+      const shutterSlider = document.getElementById('shutter-slider');
+      const shutterVal = document.getElementById('shutter-val');
+      shutterSlider.addEventListener('input', () => {
+        const v = Number(shutterSlider.value);
+        state.shutterOpen = v / 100;
+        shutterVal.textContent = v === 0 ? 'Closed' : v + '% Open';
+        updateShutter();
+      });
+
+      const heightSlider = document.getElementById('height-slider');
+      const heightVal = document.getElementById('height-val');
+      heightSlider.addEventListener('input', () => {
+        const v = Number(heightSlider.value);
+        state.wallHeightFt = v;
+        heightVal.textContent = v.toFixed(1) + ' ft';
+        buildShop();
+      });
+
+      document.getElementById('toggle-labels').addEventListener('change', e => {
+        state.showLabels = e.target.checked;
+      });
+
+      document.getElementById('toggle-doors').addEventListener('change', e => {
+        state.doorsOpen = e.target.checked;
+        updateDoors(false);
+      });
+
+      document.getElementById('toggle-furniture').addEventListener('change', e => {
+        state.showFurniture = e.target.checked;
+        if (furnitureGroup) furnitureGroup.visible = state.showFurniture;
+      });
+
+      function applyLightingMode() {
+        if (state.eveningMode) {
+          scene.background = new THREE.Color(0x1e293b);
+          scene.fog = new THREE.Fog(0x1e293b, 65, 145);
+          hemiLight.intensity = 0.28;
+          sunLight.intensity = 0.25;
+          sunLight.color.setHex(0x93c5fd);
+          fillLight.intensity = 0.15;
+          interiorLightMain.intensity = 1.65;
+          interiorLightFront.intensity = 1.45;
+          interiorLightBack.intensity = 1.05;
+        } else {
+          scene.background = new THREE.Color(0xdbe4f0);
+          scene.fog = new THREE.Fog(0xdbe4f0, 65, 145);
+          hemiLight.intensity = 0.78;
+          sunLight.intensity = 0.92;
+          sunLight.color.setHex(0xfffbeb);
+          fillLight.intensity = 0.38;
+          interiorLightMain.intensity = 0.55;
+          interiorLightFront.intensity = 0.45;
+          interiorLightBack.intensity = 0.35;
+        }
+      }
+
+      document.getElementById('toggle-evening').addEventListener('change', e => {
+        state.eveningMode = e.target.checked;
+        applyLightingMode();
+      });
+
+      document.getElementById('toggle-roof').addEventListener('change', e => {
+        state.showRoof = e.target.checked;
+        if (roofMesh) roofMesh.visible = state.showRoof;
+      });
+
+      document.getElementById('reset-cam-btn').addEventListener('click', () => {
+        applyCameraPreset('iso');
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // --- Init & Animation Loop ---
+      buildShop();
+      applyCameraPreset('iso');
+
+      function animate() {
+        requestAnimationFrame(animate);
+
+        // Smooth camera damping
+        const ease = 0.1;
+        orbit.theta += (orbit.thetaGoal - orbit.theta) * ease;
+        orbit.phi += (orbit.phiGoal - orbit.phi) * ease;
+        orbit.radius += (orbit.radiusGoal - orbit.radius) * ease;
+        orbit.target.lerp(orbit.targetGoal, ease);
+
+        camera.position.x = orbit.target.x + orbit.radius * Math.sin(orbit.phi) * Math.sin(orbit.theta);
+        camera.position.y = orbit.target.y + orbit.radius * Math.cos(orbit.phi);
+        camera.position.z = orbit.target.z + orbit.radius * Math.sin(orbit.phi) * Math.cos(orbit.theta);
+        camera.lookAt(orbit.target);
+
+        // Smooth door swing
+        currentFrontDoorAngle += (targetFrontDoorAngle - currentFrontDoorAngle) * 0.12;
+        currentBackDoorAngle += (targetBackDoorAngle - currentBackDoorAngle) * 0.12;
+        if (frontDoorPivot) frontDoorPivot.rotation.y = currentFrontDoorAngle;
+        if (backDoorPivot) backDoorPivot.rotation.y = currentBackDoorAngle;
+
+        renderer.render(scene, camera);
+        updateLabels();
+      }
+
+      animate();
+    })();
+  </script>
+</body>
+</html>
